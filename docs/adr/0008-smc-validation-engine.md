@@ -90,6 +90,13 @@ range swings (bukan skeleton utama), atau naikkan toleransi equal di atas
 radius merge — keduanya butuh keputusan eksplisit dan regenerasi golden
 fixture.
 
+**Tindak lanjut — diselesaikan oleh ADR-0010** (branch
+`eqh-eql-tolerance`): klaster EQH/EQL dibaca dari range swings dengan
+toleransi `0.1 × ATR` yang tidak berubah; cabang `EQUAL_LEVELS` pada
+`classify_structure` memakai sumber yang sama. Golden fixture
+terverifikasi byte-identik sehingga tidak diregenerasi. Test pengunci
+perilaku lama diganti dengan test perilaku baru.
+
 ## Konsekuensi
 - BOS/CHoCH kini punya definisi mekanis yang dapat diuji dan dipakai
   ulang (mis. oleh Tahap D), bukan hanya tersirat lewat status level.

@@ -34,6 +34,7 @@ from smc_prompt.validation import (
 from smc_prompt.validation_scenarios import (
     SCENARIOS,
     ambiguous_touch_fx,
+    double_top_crypto,
     downtrend_choch_fx,
     fvg_ce_touch,
     fvg_filled,
@@ -78,7 +79,7 @@ def test_all_scenarios_pass() -> None:
     reports = run_all_scenarios()
     failed = [r.scenario for r in reports if r.failed]
     assert not failed, f"scenarios failed: {failed}"
-    assert len(reports) == len(SCENARIOS) == 15
+    assert len(reports) == len(SCENARIOS) == 16
 
 
 def test_each_scenario_has_checks() -> None:
@@ -95,7 +96,7 @@ def test_scenarios_cover_all_market_classes() -> None:
 
 def test_validation_cli_exits_zero(capsys: pytest.CaptureFixture[str]) -> None:
     assert main([]) == 0
-    assert "15/15 scenarios PASS" in capsys.readouterr().out
+    assert "16/16 scenarios PASS" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------
@@ -298,21 +299,50 @@ def test_fvg_without_counter_candle_has_no_ob() -> None:
     assert list(analysis.order_blocks) == []
 
 
-def test_range_equal_levels_empty_documents_tolerance_finding() -> None:
-    """EQH/EQL kosong pada range yang sentuhannya berulang (lihat ADR-0008).
+def test_range_equal_levels_form_from_range_swings() -> None:
+    """EQH/EQL terbentuk dari range swings (ADR-0010).
 
-    Toleransi equal-levels (0.1xATR) lebih kecil dari radius merge swing
-    (0.5xATR), sehingga klaster tidak pernah terbentuk dari skeleton
-    utama — sentuhan berulang hanya tercatat lewat Range Box.
+    Menggantikan test lama yang mengunci perilaku kosong: tiga sentuhan
+    identik 2660/2640 kini membentuk klaster (count 3) karena klaster
+    dibaca dari range swings — skeleton utama tetap hanya menyimpan
+    sentuhan pertama tiap sisi (merge 0.5xATR).
     """
 
     scenario = range_metal()
     analysis, _, _ = _analyze_scenario(scenario)
-    assert list(analysis.equal_highs) == []
-    assert list(analysis.equal_lows) == []
+    assert [(str(e.price), e.count) for e in analysis.equal_highs] == [
+        ("2660", 3)
+    ]
+    assert [(str(e.price), e.count) for e in analysis.equal_lows] == [
+        ("2640", 3)
+    ]
+    assert analysis.structure_class.value == "Equal Highs/Lows"
     assert analysis.range_box is not None
     assert analysis.range_box.high_touches >= 2
     assert analysis.range_box.low_touches >= 2
+
+
+def test_double_top_forms_eqh_without_eql() -> None:
+    """Double top: EQH terbentuk, EQL tidak (ADR-0010).
+
+    Dua puncak 60300 yang persis sama digabung skeleton utama menjadi satu
+    swing, tetapi range swings mempertahankan keduanya -> klaster EQH
+    count 2. Low naik (60150 -> 60200) sehingga tidak ada klaster EQL dan
+    kelas struktur bukan Equal Highs/Lows.
+    """
+
+    assert validate_scenario(double_top_crypto()).verdict == "PASS"
+    analysis, _, _ = _analyze_scenario(double_top_crypto())
+    assert [(str(e.price), e.count) for e in analysis.equal_highs] == [
+        ("60300", 2)
+    ]
+    assert list(analysis.equal_lows) == []
+    assert analysis.structure_class.value == "Ranging/Mixed"
+    # Skeleton utama benar-benar kehilangan puncak keduanya.
+    assert [(s.index, str(s.price)) for s in analysis.swings] == [
+        (8, "60300"),
+        (11, "60150"),
+    ]
 
 
 def test_sweep_wick_vs_broken() -> None:

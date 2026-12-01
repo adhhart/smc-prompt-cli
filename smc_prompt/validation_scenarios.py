@@ -30,9 +30,11 @@ Skenario yang ada:
 * ``uptrend_bos_crypto`` — uptrend BTCUSDT: HH/HL, BOS bullish, FVG+OB.
 * ``downtrend_choch_fx`` — downtrend EURUSD lalu CHoCH bullish.
 * ``range_metal`` — range XAUUSD: equal highs/lows, Horizontal Range.
-  (Menunjukkan pula inkonsistensi laten: toleransi equal-levels
-  ``0.1 x ATR`` lebih kecil dari radius merge swing ``0.5 x ATR``,
-  sehingga klaster EQH/EQL tidak pernah terbentuk dari skeleton utama.)
+  (Tiga sentuhan identik 2660/2640 membentuk klaster EQH/EQL count 3 dari
+  range swings, ADR-0010; kelas struktur menjadi Equal Highs/Lows.)
+* ``double_top_crypto`` — double top BTCUSDT: dua puncak 60300 membentuk
+  klaster EQH (count 2) dari range swings, tanpa EQL (low naik); kelas
+  struktur tetap Ranging/Mixed (ADR-0010).
 * ``ob_lifecycle_tap`` — OB diketuk SETELAH konfirmasi FVG -> tapped.
 * ``ob_lifecycle_pre_confirmation`` — sentuhan SEBELUM konfirmasi FVG
   tidak dihitung -> tetap unmitigated (birth vs confirmation).
@@ -365,16 +367,66 @@ def range_metal() -> Scenario:
             # Skeleton utama menggabungkan sentuhan berulang (merge 0.5xATR):
             # hanya sentuhan pertama tiap sisi yang bertahan.
             "swings": [(4, "LOW", "2640"), (9, "HIGH", "2660")],
-            "structure": "Ranging/Mixed",
+            # ADR-0010: klaster EQH/EQL dibaca dari range swings — tiga
+            # sentuhan identik 2660/2640 kini membentuk pool (count 3).
+            # Kelas struktur ikut menjadi Equal Highs/Lows karena dua high
+            # dan dua low terakhir range swings sama persis.
+            "structure": "Equal Highs/Lows",
             "regime": "Horizontal Range",
             "range_box": {"present": True, "high_touches_min": 2, "low_touches_min": 2},
-            # Temuan: klaster EQH/EQL TIDAK terbentuk dari skeleton utama
-            # karena toleransi equal-levels (0.1xATR) < radius merge swing
-            # (0.5xATR). Tiga sentuhan 2660/2640 tetap tercatat lewat
-            # Range Box (range swings), bukan lewat equal_highs/equal_lows.
-            "equal_highs": [],
-            "equal_lows": [],
+            "equal_highs": ["2660"],
+            "equal_lows": ["2640"],
             "fvgs": [],
+            "bos": [],
+            "choch": [],
+        },
+    )
+
+
+# --------------------------------------------------------------------------
+# S3b — double top: EQH tanpa EQL (ADR-0010)
+# --------------------------------------------------------------------------
+
+_DOUBLE_TOP_ROWS: list[tuple[str, str, str, str]] = [
+    ("59800", "59850", "59780", "59820"),
+    ("59820", "59880", "59800", "59860"),
+    ("59860", "59920", "59840", "59900"),
+    ("59900", "59980", "59880", "59960"),
+    ("59960", "60020", "59940", "60000"),
+    ("60000", "60080", "59980", "60060"),
+    ("60060", "60150", "60040", "60130"),
+    ("60130", "60220", "60110", "60200"),
+    ("60200", "60300", "60180", "60280"),  # H1 = 60300
+    ("60280", "60290", "60220", "60240"),
+    ("60240", "60250", "60180", "60200"),
+    ("60200", "60210", "60150", "60170"),  # L1 = 60150
+    ("60170", "60230", "60160", "60210"),
+    ("60210", "60280", "60200", "60260"),
+    ("60260", "60300", "60240", "60290"),  # H2 = 60300 (double top)
+    ("60290", "60295", "60230", "60250"),
+    ("60250", "60260", "60200", "60220"),  # L2 = 60200 (higher low)
+    ("60220", "60240", "60210", "60230"),
+    ("60230", "60250", "60220", "60240"),
+    ("60240", "60260", "60230", "60250"),
+]
+
+
+def double_top_crypto() -> Scenario:
+    return Scenario(
+        name="double_top_crypto",
+        market_class="crypto",
+        symbol="BTCUSDT",
+        timeframe="1h",
+        candles=_candles(_DOUBLE_TOP_ROWS),
+        expected={
+            # Dua puncak pada harga yang persis sama (60300): skeleton utama
+            # menggabungkannya menjadi satu swing (merge 0.5xATR), tetapi
+            # range swings mempertahankan keduanya -> klaster EQH count 2.
+            # Low naik (60150 -> 60200) sehingga tidak ada klaster EQL dan
+            # kelas struktur bukan Equal Highs/Lows.
+            "equal_highs": ["60300"],
+            "equal_lows": [],
+            "structure": "Ranging/Mixed",
             "bos": [],
             "choch": [],
         },
@@ -832,6 +884,7 @@ def all_scenarios() -> list[Scenario]:
         downtrend_choch_fx(),
         downtrend_continuation_fx(),
         range_metal(),
+        double_top_crypto(),
         ob_lifecycle_tap(),
         ob_lifecycle_pre_confirmation(),
         outside_bar(),

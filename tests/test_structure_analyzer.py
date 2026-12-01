@@ -372,6 +372,97 @@ def test_detect_equal_levels_singletons_not_emitted() -> None:
     assert lows == ()
 
 
+def test_detect_equal_levels_tolerance_boundary() -> None:
+    """Batas toleransi inklusif (ADR-0010): tepat di tol -> klaster.
+
+    Pasangan yang berbeda tepat sebesar toleransi masih satu klaster
+    (``<= tol``); pasangan yang berbeda sedikit di atas toleransi bukan.
+    """
+
+    # Tepat di batas: |101 - 100| == 1 == tol -> klaster.
+    at_boundary = [
+        make_swing(0, "100", SwingType.HIGH),
+        make_swing(1, "50", SwingType.LOW),
+        make_swing(2, "101", SwingType.HIGH),
+        make_swing(3, "50.5", SwingType.LOW),
+    ]
+    highs, lows = detect_equal_levels(at_boundary, Decimal("1"))
+    assert len(highs) == 1 and highs[0].count == 2
+    assert len(lows) == 1 and lows[0].count == 2
+
+    # Sedikit di luar batas: |101.01 - 100| > 1 -> bukan klaster.
+    outside = [
+        make_swing(0, "100", SwingType.HIGH),
+        make_swing(1, "50", SwingType.LOW),
+        make_swing(2, "101.01", SwingType.HIGH),
+        make_swing(3, "52", SwingType.LOW),
+    ]
+    highs, lows = detect_equal_levels(outside, Decimal("1"))
+    assert highs == ()
+    assert lows == ()
+
+
+def test_classify_equal_levels_uses_range_swings(config: cfg.Config) -> None:
+    """EQUAL_LEVELS dari range swings meski skeleton pendek (ADR-0010).
+
+    Skeleton utama range datar bisa hanya berisi dua swing (sentuhan
+    berulang tergabung), tetapi range swings membawa bukti yang cukup:
+    dua high dan dua low terakhir yang sama -> Equal Highs/Lows.
+    """
+
+    skeleton = [
+        make_swing(0, "50", SwingType.LOW),
+        make_swing(1, "100", SwingType.HIGH),
+    ]
+    range_swings = [
+        make_swing(0, "50", SwingType.LOW),
+        make_swing(1, "100", SwingType.HIGH),
+        make_swing(2, "50.2", SwingType.LOW),
+        make_swing(3, "100.5", SwingType.HIGH),
+    ]
+    # tol = 0.1 * 10 = 1.0 -> kedua pasangan di dalam toleransi.
+    result = classify_structure(
+        skeleton, config, atr_value=Decimal("10"), equal_swings=range_swings
+    )
+    assert result is StructureClass.EQUAL_LEVELS
+    # Tanpa range swings, skeleton yang sama tidak cukup bukti -> Ranging.
+    assert (
+        classify_structure(skeleton, config, atr_value=Decimal("10"))
+        is StructureClass.RANGING
+    )
+
+
+def test_classify_equal_levels_ignores_broken_range_swing(
+    config: cfg.Config,
+) -> None:
+    """Level yang sudah broken tidak dihitung sebagai equal (ADR-0010)."""
+
+    import dataclasses
+
+    skeleton = [
+        make_swing(0, "100", SwingType.HIGH),
+        make_swing(1, "50", SwingType.LOW),
+        make_swing(2, "105", SwingType.HIGH),
+        make_swing(3, "60", SwingType.LOW),
+    ]
+    broken_high = dataclasses.replace(
+        make_swing(3, "100.5", SwingType.HIGH), status="broken"
+    )
+    range_swings = [
+        make_swing(0, "100", SwingType.HIGH),
+        make_swing(1, "50", SwingType.LOW),
+        make_swing(2, "50.2", SwingType.LOW),
+        broken_high,
+    ]
+    # High terakhir broken -> pasangan high tidak dihitung -> bukan equal.
+    assert (
+        classify_structure(
+            skeleton, config, atr_value=Decimal("10"), equal_swings=range_swings
+        )
+        is StructureClass.BULLISH
+    )
+
+
 # --------------------------------------------------------------------------
 # detect_fvg
 # --------------------------------------------------------------------------

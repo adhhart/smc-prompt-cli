@@ -47,6 +47,9 @@ bukan acuan; yang berlaku adalah implementasi + README + ADR.
   terbentuk dari skeleton utama; sentuhan berulang hanya tercatat lewat
   Range Box. Mengubah toleransi akan memecahkan golden fixture —
   tindak lanjut butuh keputusan eksplisit + regenerasi golden (ADR-0008).
+  → **Diperbaiki di ADR-0010** (branch `eqh-eql-tolerance`): klaster
+  EQH/EQL dibaca dari range swings, toleransi 0.1xATR tidak berubah,
+  golden fixture terverifikasi byte-identik (tidak diregenerasi).
 - Dibatasi: validasi memakai fixture sintetis (bukan data live); tidak ada
   pengujian DST/boundary kalender dengan data provider riil.
 

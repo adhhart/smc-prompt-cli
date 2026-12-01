@@ -872,11 +872,13 @@ Definisi yang dipakai engine:
   konfirmasi tidak dihitung mitigasi; yang dihitung adalah sentuhan
   setelah konfirmasi.
 
-Temuan yang didokumentasikan (bukan diperbaiki) di tahap ini: equal-levels
-(EQH/EQL) praktis tidak pernah terbentuk dari skeleton swing utama, karena
-toleransi equal-levels (`0.1 x ATR`) lebih kecil dari radius merge swing
-(`0.5 x ATR`). Sentuhan berulang pada level yang sama tetap tercatat lewat
-Range Box. Detail dan rekomendasi tindak lanjut: `docs/adr/0008-smc-validation-engine.md`.
+Perbaikan toleransi equal-levels (ADR-0010): klaster EQH/EQL kini dibaca
+dari *range swings*, bukan skeleton utama — merge `0.5 × ATR` pada skeleton
+menghapus double top sebelum clustering sempat melihatnya, jadi tidak ada
+nilai toleransi pada skeleton yang bisa memulihkan informasi itu. Toleransi
+`0.1 × ATR` tidak berubah; cabang `Equal Highs/Lows` pada klasifikasi
+struktur memakai sumber yang sama. Golden fixture tidak berubah
+(terverifikasi byte-identik). Detail: `docs/adr/0010-equal-levels-from-range-swings.md`.
 
 ### Backtesting (Tahap D)
 
@@ -1251,7 +1253,10 @@ lalu perbarui `GOLDEN_SHA256`/`GOLDEN_BYTES` di
 - **Bearish** — dua swing high terakhir membentuk Lower High **dan** dua swing
   low terakhir membentuk Lower Low, **serta** Lower High terakhir belum berstatus `broken` / `pending_break`.
 - **Equal Highs/Lows** — dua swing high terakhir **dan** dua swing low terakhir
-  masing-masing berada dalam toleransi `0.1 × ATR(14)` (liquidity pool). Ini
+  *pada range swings* masing-masing berada dalam toleransi `0.1 × ATR(14)`
+  (liquidity pool). Range swings dipakai karena skeleton utama menggabungkan
+  swing sejenis dalam radius `0.5 × ATR`, sehingga sentuhan yang benar-benar
+  sama tidak pernah bertahan sebagai dua swing skeleton (ADR-0010). Ini
   fakta tersendiri, sengaja **tidak** dilebur ke `Ranging/Mixed`.
 - **Ranging/Mixed** — selain di atas, kurang dari dua high / dua low, atau ketika *protected swing* terakhir (`HL` pada Bullish / `LH` pada Bearish) sudah tertembus (`broken` / `pending_break`).
 

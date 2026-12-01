@@ -421,6 +421,7 @@ def classify_structure(
     config: cfg.Config,
     *,
     atr_value: Decimal | None = None,
+    equal_swings: Sequence[SwingPoint] | None = None,
 ) -> StructureClass:
     """Classify structure from the most recent swings (spec §4.4/§7.2).
 
@@ -429,7 +430,47 @@ def classify_structure(
     tolerance (``equal_levels_atr_mult × ATR``) is available and BOTH the last
     high and the last low sit within it of their predecessor, the distinct
     :data:`StructureClass.EQUAL_LEVELS` fact is returned instead.
+
+    The equal check reads ``equal_swings`` when given, otherwise ``swings``.
+    Callers pass the range swings here (ADR-0010): the main skeleton merges
+    same-type swings within ``0.5 × ATR``, so two highs that are genuinely
+    equal (within ``0.1 × ATR``) never survive as two skeleton swings and
+    the equal branch would be dead code. Range swings preserve repeated
+    touches, which is exactly the evidence an equal-levels fact needs.
+
+    The equal check runs before the minimum-swings guards on purpose: the
+    merged skeleton can be as short as two swings in a flat range (every
+    repeat touch merged away) while the range swings still carry six
+    alternating touches. Its own sufficiency criterion — at least two
+    unbroken highs and two unbroken lows in the equal source — is the
+    equivalent evidence. Broken/pending-break swings are ignored, mirroring
+    :func:`_equal_clusters`, so a broken level can never count as "equal".
     """
+
+    if atr_value is not None:
+        tol = config.equal_levels_atr_mult * atr_value
+        eq_source = list(equal_swings) if equal_swings is not None else list(swings)
+        eq_recent = eq_source[-config.structure_last_swings :]
+        eq_highs = [
+            s
+            for s in eq_recent
+            if s.type is SwingType.HIGH and s.status not in _BREAK_STATUSES
+        ]
+        eq_lows = [
+            s
+            for s in eq_recent
+            if s.type is SwingType.LOW and s.status not in _BREAK_STATUSES
+        ]
+        high_equal = (
+            len(eq_highs) >= 2
+            and abs(eq_highs[-1].price - eq_highs[-2].price) <= tol
+        )
+        low_equal = (
+            len(eq_lows) >= 2
+            and abs(eq_lows[-1].price - eq_lows[-2].price) <= tol
+        )
+        if high_equal and low_equal:
+            return StructureClass.EQUAL_LEVELS
 
     if len(swings) < config.structure_min_swings:
         return StructureClass.RANGING
@@ -445,13 +486,6 @@ def classify_structure(
     hl = lows[-1].price > lows[-2].price
     lh = highs[-1].price < highs[-2].price
     ll = lows[-1].price < lows[-2].price
-
-    if atr_value is not None:
-        tol = config.equal_levels_atr_mult * atr_value
-        high_equal = abs(highs[-1].price - highs[-2].price) <= tol
-        low_equal = abs(lows[-1].price - lows[-2].price) <= tol
-        if high_equal and low_equal:
-            return StructureClass.EQUAL_LEVELS
 
     if hh and hl:
         if lows[-1].status in _BREAK_STATUSES:
@@ -1650,7 +1684,30 @@ def analyze(
     swings_with_status = _attach_swing_statuses(closed, swings)
     rendered_swings = tuple(swings_with_status[-config.swings_table_rows :])
 
-    structure = classify_structure(swings_with_status, config, atr_value=atr)
+    # Range swings are computed here (before classification) because two
+    # facts depend on them, not on the merged skeleton (ADR-0010): the
+    # equal-levels clusters and the EQUAL_LEVELS branch of the structure
+    # class. The skeleton merges same-type swings within 0.5 x ATR, so
+    # genuinely equal touches never survive in it; range swings preserve
+    # every alternating touch whose leg is >= 0.5 x ATR.
+    raw_range_swings = detect_range_swings(
+        closed,
+        n=config.swing_lookback,
+        atr_value=atr,
+        min_leg_atr_mult=config.swing_merge_atr_mult,
+    )
+    range_swings_with_status = (
+        _attach_swing_statuses(closed, raw_range_swings)
+        if raw_range_swings
+        else swings_with_status
+    )
+
+    structure = classify_structure(
+        swings_with_status,
+        config,
+        atr_value=atr,
+        equal_swings=range_swings_with_status,
+    )
     ref_high, ref_low, dist_high, dist_low = compute_distance_metrics(
         current_price,
         swings_with_status,
@@ -1693,8 +1750,13 @@ def analyze(
     tol = (
         config.equal_levels_atr_mult * atr if atr is not None else Decimal("0")
     )
+    # Equal-levels clusters are read from the RANGE swings (ADR-0010), not
+    # the merged skeleton: the merge pass collapses two highs/lows within
+    # 0.5 x ATR into one swing before clustering could ever see the pair,
+    # so clustering the skeleton can never emit a cluster at the 0.1 x ATR
+    # tolerance. The tight tolerance itself is unchanged.
     equal_highs, equal_lows = detect_equal_levels(
-        swings_with_status, tol, current_price=current_price
+        range_swings_with_status, tol, current_price=current_price
     )
 
     volume = compute_relative_volume(
@@ -1709,17 +1771,6 @@ def analyze(
         baseline_period=config.volatility_baseline_period,
         compressed_mult=config.volatility_compressed_mult,
         expanding_mult=config.volatility_expanding_mult,
-    )
-    raw_range_swings = detect_range_swings(
-        closed,
-        n=config.swing_lookback,
-        atr_value=atr,
-        min_leg_atr_mult=config.swing_merge_atr_mult,
-    )
-    range_swings_with_status = (
-        _attach_swing_statuses(closed, raw_range_swings)
-        if raw_range_swings
-        else swings_with_status
     )
     range_box = detect_range_box(
         closed,
