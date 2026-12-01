@@ -439,6 +439,7 @@ def run(
     max_prompt_bytes: int | None = None,
     dry_run: bool = False,
     provider: str = cfg.PROVIDER_BINANCE,
+    market_type: str | None = None,
     twelvedata_key: str | None = None,
     oanda_token: str | None = None,
     oanda_account_id: str | None = None,
@@ -579,6 +580,7 @@ def run(
         max_prompt_bytes=max_prompt_bytes,
         base_urls=base_urls,
         provider=provider,
+        market_type=market_type,
     )
 
     offline_htf, offline_mtf, offline_ltf = _resolve_input_files(
@@ -956,6 +958,24 @@ def run(
         "Data provider. Binance, Bitunix, MEXC, and Gate.io serve crypto futures; "
         "Twelve Data and OANDA serve spot FX/metals (XAUUSD)."
     ),
+)
+@click.option(
+    "--market-type",
+    "market_type",
+    type=click.Choice(["spot", "cfd", "futures"]),
+    default=None,
+    help=(
+        "Jenis pasar instrumen (registry Tahap B). Membedakan varian satu "
+        "simbol yang sama, mis. ETHUSDT futures (default) vs spot. "
+        "Tanpa opsi ini registry memakai default-nya (futures untuk kripto)."
+    ),
+)
+@click.option(
+    "--list-instruments",
+    "list_instruments",
+    is_flag=True,
+    default=False,
+    help="Tampilkan katalog registry instrumen multi-market lalu keluar.",
 )
 @click.option(
     "--twelvedata-key",
@@ -1377,6 +1397,8 @@ def main(
     max_prompt_bytes: int | None,
     dry_run: bool,
     provider: str,
+    market_type: str | None,
+    list_instruments: bool,
     twelvedata_key: str | None,
     oanda_token: str | None,
     oanda_account_id: str | None,
@@ -1414,6 +1436,14 @@ def main(
     # CREDENTIAL_PRECEDENCE): pemuatan dilakukan di sini sebelum run() dan wizard,
     # agar kredensial selalu siap digunakan pada seluruh jalur eksekusi CLI.
     _load_dotenv_or_warn(env_file, no_dotenv=no_dotenv)
+
+    # Registry instrumen (Tahap B): --list-instruments mencetak katalog lalu
+    # keluar tanpa simbol, tanpa jaringan, tanpa berkas output.
+    if list_instruments:
+        from . import instruments as _registry
+
+        click.echo(_registry.describe_all())
+        return
 
     # If --interactive is requested or no symbol is provided (and not in dry-run mode),
     # launch the interactive wizard.
@@ -1473,6 +1503,7 @@ def main(
             max_prompt_bytes=max_prompt_bytes,
             dry_run=dry_run,
             provider=provider,
+            market_type=market_type,
             twelvedata_key=twelvedata_key,
             oanda_token=oanda_token,
             oanda_account_id=oanda_account_id,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -805,3 +805,17 @@ def test_adr0003_fvg_ce_and_poi_proximity_filter() -> None:
     assert "10.00,20.00" not in rendered_obs
 
 
+
+
+def test_order_block_not_emitted_without_opposite_base_candle():
+    from smc_prompt.structure_analyzer import detect_fvg, detect_order_blocks
+
+    t0 = datetime(2026, 10, 1, tzinfo=timezone.utc)
+    candles = [
+        _make_candle(0, "100", "105", "99", "104", open_time=t0),
+        _make_candle(1, "104", "110", "103", "109", open_time=t0 + timedelta(days=1)),
+        _make_candle(2, "109", "120", "112", "119", open_time=t0 + timedelta(days=2)),
+    ]
+    fvgs = detect_fvg(candles, Decimal("0.1"), atr_value=Decimal("10"))
+    assert len(fvgs) == 1
+    assert detect_order_blocks(candles, fvgs) == []

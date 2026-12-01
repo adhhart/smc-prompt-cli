@@ -184,3 +184,17 @@ def test_trade_plan_realized_pnl_and_r_multiple():
     assert plan_short.realized_r_multiple(Decimal("85")) == Decimal("1.50")
     assert plan_short.realized_pnl_points(Decimal("110")) == Decimal("-10")
     assert plan_short.realized_r_multiple(Decimal("110")) == Decimal("-1.00")
+
+
+def test_compute_excursion_marks_same_candle_sl_tp_as_ambiguous():
+    plan = build_trade_plan(
+        direction="long", entry1="100", sl="90", tp1="110"
+    )
+    candles = [
+        _candle("2026-11-06T08:00:00", "100", "112", "89", "105"),
+    ]
+    result = compute_excursion(plan, candles, order_status="filled")
+    assert result.sl_touched is True
+    assert result.tp1_touched is True
+    assert result.ambiguous_same_candle is True
+    assert result.first_touch_sequence == ("ambiguous_same_candle",)

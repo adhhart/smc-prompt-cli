@@ -675,3 +675,18 @@ def test_analyze_setup_dual_entry_unfilled_and_partial() -> None:
     assert "Target TP1 (Nearest DOL):** 110" in prompt
     assert "Target TP2 (Main DOL):** 120" in prompt
     assert "PARTIAL FILL" in prompt
+
+
+def test_analyze_setup_marks_same_candle_sl_tp_as_ambiguous():
+    setup = SetupSpec(
+        symbol="BTCUSDT",
+        direction="long",
+        entry_price=Decimal("100"),
+        tp_price=Decimal("110"),
+        sl_price=Decimal("90"),
+        order_status="filled",
+    )
+    candle = make_candle(0, "112", "89", open_="100", close="105")
+    result = analyze_setup(setup, [candle], current_price=Decimal("105"))
+    assert result.status == "AMBIGUOUS_SAME_CANDLE"
+    assert "urutan intrabar tidak tersedia" in result.status_hint

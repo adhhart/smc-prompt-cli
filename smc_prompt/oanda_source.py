@@ -45,7 +45,7 @@ from .models import Candle
 from .provider_base import (
     ProviderHttp,
     SymbolMetadata,
-    candle_delta,
+    candle_close_time,
     closed_ltf_fallback_price,
     iso_to_utc,
     parse_decimal,
@@ -258,8 +258,7 @@ class OandaSource:
                 f"({exc}). No prompt generated."
             ) from exc
 
-        delta = candle_delta(canonical_interval, _DEFAULT_DELTA)
-        close_time = open_time + delta
+        close_time = candle_close_time(open_time, canonical_interval, _DEFAULT_DELTA)
 
         # ``complete`` is the venue's own closure flag and is authoritative;
         # the clock comparison is only a fallback when the field is absent.

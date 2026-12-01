@@ -276,6 +276,7 @@ class ExcursionResult:
     post_approach_extreme_price: Decimal | None = None
     post_approach_time: datetime | None = None
     target_travel_ratio: Decimal = Decimal("0.0")
+    ambiguous_same_candle: bool = False
 
 
 def _compute_travel_ratio(
@@ -566,34 +567,39 @@ def compute_excursion(
         else None
     )
 
-    # Deteksi urutan sentuh pertama (First-Touch Sequence) pada active_candles
-    touches: list[tuple[datetime, str]] = []
-    seen_events: set[str] = set()
-
+    # Deteksi first-touch. OHLC tidak mengungkap urutan intrabar; bila SL dan
+    # TP1 pertama kali tersentuh pada candle yang sama, tandai ambigu.
+    first_touch_times: dict[str, datetime] = {}
     for c in active_candles:
         if is_long:
-            if plan.sl is not None and c.low <= plan.sl and "sl" not in seen_events:
-                touches.append((c.open_time, "sl"))
-                seen_events.add("sl")
-            if c.high >= plan.tp1 and "tp1" not in seen_events:
-                touches.append((c.open_time, "tp1"))
-                seen_events.add("tp1")
-            if plan.tp2 is not None and c.high >= plan.tp2 and "tp2" not in seen_events:
-                touches.append((c.open_time, "tp2"))
-                seen_events.add("tp2")
+            sl_hit = plan.sl is not None and c.low <= plan.sl
+            tp1_hit = c.high >= plan.tp1
+            tp2_hit = plan.tp2 is not None and c.high >= plan.tp2
         else:
-            if plan.sl is not None and c.high >= plan.sl and "sl" not in seen_events:
-                touches.append((c.open_time, "sl"))
-                seen_events.add("sl")
-            if c.low <= plan.tp1 and "tp1" not in seen_events:
-                touches.append((c.open_time, "tp1"))
-                seen_events.add("tp1")
-            if plan.tp2 is not None and c.low <= plan.tp2 and "tp2" not in seen_events:
-                touches.append((c.open_time, "tp2"))
-                seen_events.add("tp2")
+            sl_hit = plan.sl is not None and c.high >= plan.sl
+            tp1_hit = c.low <= plan.tp1
+            tp2_hit = plan.tp2 is not None and c.low <= plan.tp2
 
-    touches.sort(key=lambda item: item[0])
-    first_touch_seq = tuple(evt for _, evt in touches)
+        if sl_hit and "sl" not in first_touch_times:
+            first_touch_times["sl"] = c.open_time
+        if tp1_hit and "tp1" not in first_touch_times:
+            first_touch_times["tp1"] = c.open_time
+        if tp2_hit and "tp2" not in first_touch_times:
+            first_touch_times["tp2"] = c.open_time
+
+    ambiguous_same_candle = (
+        "sl" in first_touch_times
+        and "tp1" in first_touch_times
+        and first_touch_times["sl"] == first_touch_times["tp1"]
+    )
+    if ambiguous_same_candle:
+        first_touch_seq = ("ambiguous_same_candle",)
+    else:
+        first_touch_seq = tuple(
+            event for event, _ in sorted(
+                first_touch_times.items(), key=lambda item: item[1]
+            )
+        )
 
     return ExcursionResult(
         mfe_price=mfe_price,
@@ -622,4 +628,5 @@ def compute_excursion(
         post_approach_extreme_price=post_extreme_price,
         post_approach_time=post_extreme_time,
         target_travel_ratio=travel_ratio,
+        ambiguous_same_candle=ambiguous_same_candle,
     )

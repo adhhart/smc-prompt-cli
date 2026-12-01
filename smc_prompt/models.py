@@ -204,6 +204,12 @@ class OrderBlock:
     index: int = 0
     status: str = "unmitigated"
     invalidated_index: int | None = None
+    #: Waktu FVG tertaut selesai terkonfirmasi (``close_time`` candle ke-3
+    #: FVG). OB baru menjadi POI aktif sejak saat ini; ``birth_time`` adalah
+    #: waktu base candle (asal). Mitigasi dievaluasi mulai candle setelah
+    #: konfirmasi (lihat :func:`structure_analyzer.detect_order_blocks`).
+    #: ``None`` bila dibangun manual tanpa FVG tertaut.
+    confirmation_time: datetime | None = None
 
 
 @dataclass(frozen=True)

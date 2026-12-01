@@ -814,6 +814,100 @@ spot gold:
 Seluruh provider menyajikan interval `1d`, `4h`, `1h`, dan `15m` secara **native**, sehingga seluruh preset gaya trading (termasuk default `1d` / `1h` / `15m`) dipetakan
 1:1 tanpa memerlukan resample atau agregasi buatan.
 
+### Instrument Registry (Tahap B)
+
+`smc-prompt --list-instruments` mencetak katalog **Universal Multi-market
+Instrument Registry** (`smc_prompt/instruments.py`): satu sumber kebenaran
+untuk instrumen apa yang bisa dianalisis, di venue mana, dan dengan semantik
+data apa. Setiap instrumen membawa kelas aset (metal/forex/crypto), jenis
+pasar (spot/CFD/futures), base/quote, kode simbol per provider, jenis
+kontrak, kalender sesi + timezone, tick size, semantik volume
+(`trade`/`quote`/`tick`/`none`), dan benchmark yang sepadan.
+
+Yang penting diketahui:
+
+- **`BTCUSD` bukan `BTCUSDT`.** `BTCUSD` adalah kontrak COIN-M perpetual
+  Binance; `BTCUSDT` adalah USDT-M perpetual. Keduanya terdaftar sebagai
+  instrumen berbeda. Adaptor saat ini hanya memakai endpoint USDT-M
+  (`/fapi`), sehingga `BTCUSD` dikenal registry tetapi **belum ada adaptor**
+  yang melayaninya — routing menolak dengan pesan jelas, bukan diam-diam
+  memakai harga `BTCUSDT` sebagai proksi.
+- **Spot dan futures adalah dua instrumen.** `ETHUSDT` punya dua entri;
+  tanpa `--market-type` default-nya futures (perilaku lama). `--market-type
+  spot` saat ini ditolak dengan pesan jelas karena belum ada adaptor spot.
+- **Volume tidak dicampur lintas semantik.** Relative volume hanya dihitung
+  bila volume provider itu volume transaksi (`trade`/`quote`); tick count
+  (OANDA) dan volume-nol (Twelve Data FX/logam) menonaktifkan fakta volume.
+- **Benchmark mengikuti quote/market.** Baris benchmark `BTCUSDT` hanya
+  muncul untuk altcoin USDT-M futures — bukan untuk BTC sendiri, FX, logam,
+  atau spot.
+
+Contoh: `smc-prompt XAUUSD --provider binance` ditolak dengan pesan yang
+menyebut provider yang melayani (Twelve Data, OANDA); `smc-prompt ETHUSDT
+--market-type spot` ditolak karena belum ada adaptor spot.
+
+### SMC Validation Engine (Tahap C)
+
+`python -m smc_prompt.validation` menjalankan **SMC Validation Engine**
+(`smc_prompt/validation.py` + `smc_prompt/validation_scenarios.py`): 15
+skenario sintetis (crypto/FX/logam) yang hasilnya sudah diketahui dari
+konstruksi deret candlenya — jadi validasi membuktikan kebenaran
+algoritma, bukan sekadar konsistensi dengan test lama. Yang divalidasi:
+BOS dan CHoCH (detektor mekanis baru), FVG, lifecycle OB, liquidity
+sweep, market regime, dan alignment multi-timeframe.
+
+Definisi yang dipakai engine:
+
+- **BOS** — `confirm_closes` (default 2) close berurutan di luar swing
+  protektif terakhir. Level lama tetap protektif sampai swing baru yang
+  sejenis terkonfirmasi (center + 2 candle). Wick yang menembus tetapi
+  close kembali ke dalam **bukan** BOS.
+- **CHoCH** — BOS yang menembus *melawan* struktur yang berlaku
+  (menembus swing low saat struktur bullish, atau swing high saat
+  struktur bearish). BOS searah struktur adalah kelanjutan tren, bukan
+  CHoCH.
+- **OB birth vs confirmation** — `OrderBlock` membawa dua timestamp:
+  `birth_time` (open base candle = asal OB) dan `confirmation_time`
+  (close candle ketiga FVG = aktivasi OB). Sentuhan ke zona OB *sebelum*
+  konfirmasi tidak dihitung mitigasi; yang dihitung adalah sentuhan
+  setelah konfirmasi.
+
+Temuan yang didokumentasikan (bukan diperbaiki) di tahap ini: equal-levels
+(EQH/EQL) praktis tidak pernah terbentuk dari skeleton swing utama, karena
+toleransi equal-levels (`0.1 x ATR`) lebih kecil dari radius merge swing
+(`0.5 x ATR`). Sentuhan berulang pada level yang sama tetap tercatat lewat
+Range Box. Detail dan rekomendasi tindak lanjut: `docs/adr/0008-smc-validation-engine.md`.
+
+### Backtesting (Tahap D)
+
+`python -m smc_prompt.backtest --fixture crypto --preset balanced`
+menjalankan **harness backtest offline** (`smc_prompt/backtest.py`) untuk
+satu strategi mekanis — **OB-retest** — di atas mesin SMC yang sama dengan
+prompt generator: masuk saat OB diketuk, SL di batas jauh OB, TP1 = 1R,
+keluar di TP1/SL/close terakhir. Data yang dipakai adalah **fixture
+sintetis** 5-menit 10 hari per kelas market
+(`tests/fixtures/backtest/`, generator deterministik seed 20261201) —
+bukan data historis riil. Biaya dimodelkan eksplisit (spread, komisi,
+slippage, funding 8-jam untuk crypto, swap harian untuk FX/logam) dan
+dapat di-override lewat flag CLI (`--spread-bps`, `--commission-bps`,
+`--slippage-bps`, `--funding-8h-bps`, `--swap-per-day-bps`).
+
+Yang perlu diketahui sebelum membaca angkanya:
+
+- **Hasilnya negatif dan dilaporkan apa adanya** (laporan lengkap:
+  `docs/backtest/REPORT_2026-12-01.md`): expectancy −0,40 sampai
+  −1,82 R/trade, profit factor 0,02–0,47. Gross (sebelum biaya)
+  mendekati nol — strategi ini tidak menunjukkan edge pada data
+  sintetis; kerugiannya hampir seluruhnya berasal dari biaya.
+- **Preset = interval entry.** Intraday/balanced memakai 15m dan
+  sniper/scalp memakai 5m, sehingga pasangan preset tersebut
+  menghasilkan angka yang identik — itu benar adanya, bukan duplikasi
+  yang disembunyikan.
+- **`--walk-forward N` adalah evaluasi out-of-sample tersegmentasi**,
+  bukan optimasi train/test: tidak ada parameter yang dioptimasi di
+  strategi ini. 42 dari 45 segmen ber-expectancy negatif; tiga segmen
+  positif hanya berisi 2–4 trade (noise).
+
 ### Pemetaan Simbol Kontrak Kripto & Normalisasi Otomatis
 
 Setiap exchange memiliki konvensi penulisan ticker yang berbeda. `smc-prompt` secara otomatis menormalisasi simbol input Anda melalui `provider_symbol()`:
@@ -1323,6 +1417,26 @@ Setelah render, ukuran prompt dihitung dalam **byte UTF-8**:
 - Semua timestamp adalah **UTC**.
 - Prompt tidak disanitasi terhadap prompt-injection, tetapi seluruh konten yang
   disuntikkan adalah data numerik/simbol yang dikendalikan oleh alat ini.
+- **Batas cakupan multi-market:** provider kripto saat ini berorientasi pada
+  kontrak USDT-M Futures; dukungan ini tidak otomatis berarti seluruh spot
+  altcoin atau pasangan BTC/USD tersedia. Twelve Data/OANDA menyediakan FX dan
+  logam sesuai katalog provider dan kredensial akun. Bedakan simbol, quote
+  currency, jenis pasar (spot/CFD/futures), dan venue sebelum membandingkan hasil.
+- **Interval provider dan candle closure:** adapter yang menurunkan `close_time`
+  dari `open_time` menggunakan tabel durasi interval provider; `1M` memakai
+  boundary bulan kalender. Untuk provider yang menyediakan flag candle complete,
+  flag venue tetap menjadi acuan utama.
+- **Outside bar pada swing fractal:** candle yang sekaligus menjadi fractal high
+  dan fractal low dikeluarkan dari skeleton swing karena OHLC tidak memberi
+  urutan intrabar kedua ekstrem tersebut.
+- **Order Block tanpa base candle valid:** OB tidak diterbitkan jika tidak
+  ditemukan candle berlawanan arah yang memenuhi aturan base-candle. OB dianggap
+  aktif setelah FVG terkait terkonfirmasi; mitigasi dihitung setelah candle
+  konfirmasi FVG.
+- **First-touch SL/TP pada candle yang sama:** jika satu candle OHLC menyentuh
+  SL dan TP1, hasil ditandai `AMBIGUOUS_SAME_CANDLE`; data OHLC tidak dapat
+  menentukan urutan intrabar. Gunakan timeframe lebih rendah atau data tick untuk
+  mengurai urutan tersebut.
 
 ---
 

@@ -320,6 +320,11 @@ def detect_swings(
         is_high = center.high > max(c.high for c in others)
         is_low = center.low < min(c.low for c in others)
 
+        # An outside bar can be both a strict fractal high and low. OHLC does
+        # not reveal which extreme occurred first, so exclude it rather than
+        # inventing an intrabar swing sequence.
+        if is_high and is_low:
+            continue
         if is_high:
             raw.append(
                 SwingPoint(i, center.open_time, center.high, SwingType.HIGH)
@@ -652,10 +657,16 @@ def detect_order_blocks(
 
     For each FVG at index ``i``:
     - Bullish FVG: Looks back from ``i-2`` to ``max(0, i-4)`` for the latest bearish
-      candle (close < open). If none, falls back to the candle with the lowest low in that range.
+      candle (close < open). If none exists, no OB is emitted.
     - Bearish FVG: Looks back from ``i-2`` to ``max(0, i-4)`` for the latest bullish
-      candle (close > open). If none, falls back to the candle with the highest high in that range.
-    - Evaluates mitigation status against candles strictly after the OB's birth:
+      candle (close > open). If none exists, no OB is emitted.
+    - The OB becomes an active, confirmed POI only when its linked FVG is complete;
+      mitigation is therefore evaluated from the candle after FVG confirmation.
+      Two timestamps disambiguate the lifecycle (audit §2 P2):
+      ``birth_time`` is the base candle's open time (origin), while
+      ``confirmation_time`` is the linked FVG 3rd candle's close time
+      (activation). A touch of the OB zone between birth and confirmation
+      does NOT count as mitigation.
       * "invalidated": body closed past distal boundary (close < lower for BULL, close > upper for BEAR).
       * "tapped": traded into zone (low <= upper for BULL, high >= lower for BEAR) without invalidation.
       * "unmitigated": never traded into zone.
@@ -680,20 +691,14 @@ def detect_order_blocks(
                     base_idx = idx
                     break
             if base_idx is None:
-                base_idx = min(
-                    range(start_idx, end_idx + 1),
-                    key=lambda idx: candles[idx].low,
-                )
+                continue
         else:
             for idx in range(end_idx, start_idx - 1, -1):
                 if candles[idx].close > candles[idx].open:
                     base_idx = idx
                     break
             if base_idx is None:
-                base_idx = max(
-                    range(start_idx, end_idx + 1),
-                    key=lambda idx: candles[idx].high,
-                )
+                continue
 
         key = (fvg.direction, base_idx)
         if key in seen_indices:
@@ -736,6 +741,7 @@ def detect_order_blocks(
                 index=base_idx,
                 status=status,
                 invalidated_index=invalidated_idx,
+                confirmation_time=candles[fvg.index].close_time,
             )
         )
 

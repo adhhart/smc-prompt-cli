@@ -104,6 +104,8 @@ class FrontRunAnalysis:
                 return "FRONT_RUNNED"
             return "FRESH"
         elif norm_status == "partial":
+            if self.excursion and self.excursion.ambiguous_same_candle:
+                return "AMBIGUOUS_SAME_CANDLE"
             if self.sl_breached:
                 return "STOPPED_OUT"
             if self.tp2_reached:
@@ -112,6 +114,8 @@ class FrontRunAnalysis:
                 return "TP1_REACHED"
             return "PARTIAL_IN_PLAY"
         else:  # filled
+            if self.excursion and self.excursion.ambiguous_same_candle:
+                return "AMBIGUOUS_SAME_CANDLE"
             if self.sl_breached:
                 return "STOPPED_OUT"
             if self.tp2_reached:
@@ -239,7 +243,9 @@ def analyze_setup(
 
     elif order_status == "partial":
         entry_touched = True
-        if sl_breached and plan.sl is not None:
+        if excursion.ambiguous_same_candle:
+            status_hint = "AMBIGUOUS_SAME_CANDLE (SL dan TP1 tersentuh pada candle yang sama; urutan intrabar tidak tersedia dari OHLC)"
+        elif sl_breached and plan.sl is not None:
             status_hint = f"STOPPED_OUT (Posisi E1 aktif sempat terkena level SL di {fmt(plan.sl)})"
         elif tp2_reached and plan.tp2 is not None:
             status_hint = f"TP2_REACHED (Posisi E1 telah mencapai target ekspansi TP2 di {fmt(plan.tp2)})"
@@ -269,7 +275,9 @@ def analyze_setup(
 
     else:  # filled
         entry_touched = True
-        if sl_breached and plan.sl is not None:
+        if excursion.ambiguous_same_candle:
+            status_hint = "AMBIGUOUS_SAME_CANDLE (SL dan TP1 tersentuh pada candle yang sama; urutan intrabar tidak tersedia dari OHLC)"
+        elif sl_breached and plan.sl is not None:
             status_hint = f"STOPPED_OUT (Posisi aktif sempat terkena level SL di {fmt(plan.sl)})"
         elif tp2_reached and plan.tp2 is not None:
             status_hint = f"TP2_REACHED (Posisi aktif telah mencapai target TP2 di {fmt(plan.tp2)})"

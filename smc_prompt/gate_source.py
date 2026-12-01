@@ -25,7 +25,7 @@ from .models import Candle
 from .provider_base import (
     ProviderHttp,
     SymbolMetadata,
-    candle_delta,
+    candle_close_time,
     closed_ltf_fallback_price,
     get_json_once,
     ms_to_utc,
@@ -149,7 +149,6 @@ class GateSource:
         if not isinstance(payload, list):
             return []
 
-        delta = candle_delta(canonical, _DEFAULT_DELTA)
         candles: list[Candle] = []
 
         for item in payload:
@@ -159,7 +158,7 @@ class GateSource:
             if raw_t is None:
                 continue
             open_time = datetime.fromtimestamp(int(raw_t), tz=timezone.utc)
-            close_time = open_time + delta
+            close_time = candle_close_time(open_time, canonical, _DEFAULT_DELTA)
             candles.append(
                 Candle(
                     open_time=open_time,

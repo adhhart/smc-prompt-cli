@@ -6,6 +6,15 @@
 - **Scope of this document:** DESIGN ONLY. No production code is defined or generated here.
 - **Target platform:** Python 3.10+, Windows / macOS / Linux
 
+> **Status note (December 2026):** This document records the original frozen
+> design phase and is now a historical baseline, not a complete description of
+> the current implementation. The repository has since added crypto Futures
+> adapters, FX/metals providers, additional market context, FVG-linked OB,
+> review/validation modes, and other capabilities. For current CLI behaviour,
+> consult `README.md`, the implementation, and the multi-market audit/remediation
+> notes. Do not use the original Spot-only assumptions or original non-goals as
+> an implementation contract without reconciling them first.
+
 ---
 
 ## 1. Executive Summary

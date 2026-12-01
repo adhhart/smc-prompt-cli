@@ -50,6 +50,13 @@ _Avoid_: Indicator Divergence, Correlation Lag.
 ### Order Block (OB)
 Candlestick berbasis zona penumpukan likuiditas institusional (*base candle*) sebelum terjadinya *rally* atau *drop* eksplosif (*displacement*). Ditetapkan secara deterministik hanya jika diikuti oleh terbentuknya Fair Value Gap (FVG-Linked OB) dengan ukuran gap $\ge 0.1 \times \text{ATR}$.
 
+### OB Birth vs Confirmation
+Dua timestamp pada satu Order Block. *Birth* (`birth_time`) adalah waktu
+open base candle — asal OB. *Confirmation* (`confirmation_time`) adalah
+waktu close candle ketiga FVG — saat OB aktif. Sentuhan ke zona OB
+*sebelum* confirmation tidak dihitung mitigasi; mitigasi hanya dihitung
+dari candle setelah FVG selesai (`fvg.index + 1`).
+
 ### Mean Threshold (MT)
 Titik tengah (level 50%) dari rentang suatu Order Block (`mt = (low + high) / 2`). Berfungsi sebagai batas reaksi kritis di mana penetrasi harga melebihi MT mengindikasikan melemahnya kekuatan penolakan zona OB.
 
@@ -72,7 +79,10 @@ Penolakan manipulatif 1-candle (*1-Candle Rejection*) di mana *wick* candlestick
 Manipulasi likuiditas 2-candle (*2-Candle Stop Hunt*) di mana candlestick pertama sempat *close* tipis di luar level swing, namun candlestick berikutnya langsung *close* kembali ke dalam rentang level swing.
 
 ### Break of Structure (BOS)
-Penembusan struktural riil (*Structural Break*) di mana harga menembus level swing dan berhasil bertahan dengan *close* di luar level tersebut selama minimal 2 candlestick berturut-turut ($\ge 2$ consecutive closes). Membedakan kelanjutan tren dari manipulasi likuiditas (*sweep*).
+Penembusan struktural riil (*Structural Break*) di mana harga menembus level swing dan berhasil bertahan dengan *close* di luar level tersebut selama minimal 2 candlestick berturut-turut ($\ge 2$ consecutive closes). Membedakan kelanjutan tren dari manipulasi likuiditas (*sweep*). Definisi mekanis di Validation Engine (`smc_prompt/validation.py`): satu level swing hanya menghasilkan satu event BOS; level lama tetap protektif sampai swing baru yang sejenis terkonfirmasi (center + 2 candle), sehingga close pada/sesudah center candle swing baru masih boleh mengonfirmasi tembusan level lama.
+
+### Change of Character (CHoCH)
+BOS yang menembus *melawan* arah struktur yang sedang berlaku: menembus swing low terakhir saat struktur bullish (higher low terakhir lebih tinggi dari higher low sebelumnya), atau menembus swing high terakhir saat struktur bearish (lower high). BOS searah struktur adalah kelanjutan tren, bukan CHoCH. Bila struktur yang berlaku tidak dapat ditentukan (data swing tidak cukup), tembusan tersebut bukan CHoCH.
 
 ### Crypto Failover Chain
 Mekanisme pengalihan otomatis berurutan antar-exchange kripto publik (`binance` ➔ `bitunix` ➔ `mexc` ➔ `gate`) saat terjadi kegagalan koneksi jaringan (`NetworkError`), guna menjamin kontinuitas penarikan data pasar tanpa interupsi manual.
@@ -130,3 +140,15 @@ _Avoid_: Volatility Squeeze Score, ATR Momentum.
 Kondisi kejenuhan batas *Range Box* akibat pengujian berulang kali (`>= 4` *touch*, ditandai `[Exhaustion Risk]`) tanpa pantulan kuat menuju `EQ`, yang meningkatkan probabilitas tembusnya batas tersebut oleh *breakout*.
 _Avoid_: Weak Support, Over-Tested Line.
 
+
+### Instrument Registry
+Satu sumber kebenaran metadata instrumen multi-market (`smc_prompt/instruments.py`, Tahap B): kelas aset, jenis pasar (spot/CFD/futures), base/quote, kode simbol per provider, jenis kontrak, kalender sesi + timezone, tick size, semantik volume (`volume_kind`), dan benchmark yang sepadan. Routing provider mengikuti registry; simbol yang tidak dikenal registry tetap lewat heuristik lama.
+_Avoid_: Symbol Map, Provider Table.
+
+### Volume Kind
+Semantik kolom volume pada satu seri candle: `trade` (volume transaksi dalam satuan aset dasar), `quote` (volume transaksi dalam satuan quote), `tick` (jumlah tick/kutipan, bukan volume transaksi — OANDA), `none` (provider tidak melaporkan volume bermakna — Twelve Data FX/logam). Relative volume hanya dihitung untuk `trade`/`quote`.
+_Avoid_: Volume Type, Volume Unit.
+
+### BTCUSD vs BTCUSDT
+Dua instrumen berbeda yang tidak boleh saling menggantikan: `BTCUSD` adalah kontrak COIN-M perpetual Binance, `BTCUSDT` adalah kontrak USDT-M perpetual. Adaptor saat ini hanya melayani USDT-M; `BTCUSD` dikenal registry tetapi belum ada adaptor yang melayaninya.
+_Avoid_: BTC/USD (tanpa kualifikasi), BTC Perpetual.

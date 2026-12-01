@@ -35,8 +35,8 @@ LTF_CSV = FIXTURE_DIR / "ltf_hourly.csv"
 #:
 #: The 3-tier extension added the MTF data block, so the hash and byte count
 #: were regenerated from the 3-fixture offline render (HTF + MTF + LTF).
-GOLDEN_SHA256 = "fae61ce66cae857c2847b208e1773af0315415d6a62cfc5738277e59cf8f615a"
-GOLDEN_BYTES = 25264
+GOLDEN_SHA256 = "06055b8b78145071fe28f734cef4762d88aca6f5641b2352da721e95759b41e2"
+GOLDEN_BYTES = 24655
 
 BASE_TIME = datetime(2026, 1, 1, tzinfo=timezone.utc)
 

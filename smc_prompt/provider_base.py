@@ -21,6 +21,7 @@ jitter, which changes network timing and never a rendered value.
 
 from __future__ import annotations
 
+import calendar
 import random
 import re
 import time
@@ -494,22 +495,41 @@ def price_sanity_warning(
 
 
 def candle_delta(interval: str, fallback: timedelta) -> timedelta:
-    """Best-effort interval duration for deriving a missing ``close_time``.
+    """Return a fixed-duration interval for deriving a missing ``close_time``.
 
-    Only used by providers whose payload omits the close timestamp; the
-    canonical Binance interval token is authoritative when recognised.
+    Calendar-month intervals are handled by :func:`candle_close_time` because
+    their duration varies by month.
     """
 
     durations = {
         "1m": timedelta(minutes=1),
+        "3m": timedelta(minutes=3),
         "5m": timedelta(minutes=5),
         "15m": timedelta(minutes=15),
         "30m": timedelta(minutes=30),
         "1h": timedelta(hours=1),
         "2h": timedelta(hours=2),
         "4h": timedelta(hours=4),
+        "6h": timedelta(hours=6),
+        "8h": timedelta(hours=8),
+        "12h": timedelta(hours=12),
         "1d": timedelta(days=1),
+        "3d": timedelta(days=3),
+        "7d": timedelta(days=7),
         "1w": timedelta(weeks=1),
-        "1M": timedelta(days=30),
+        "30d": timedelta(days=30),
+        # Calendar-month handling is provided by candle_close_time().
     }
     return durations.get(interval, fallback)
+
+
+def candle_close_time(
+    open_time: datetime, interval: str, fallback: timedelta
+) -> datetime:
+    """Derive a candle boundary without treating calendar months as 30 days."""
+    if interval == "1M":
+        year = open_time.year + (1 if open_time.month == 12 else 0)
+        month = 1 if open_time.month == 12 else open_time.month + 1
+        day = min(open_time.day, calendar.monthrange(year, month)[1])
+        return open_time.replace(year=year, month=month, day=day)
+    return open_time + candle_delta(interval, fallback)

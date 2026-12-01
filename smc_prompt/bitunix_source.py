@@ -25,7 +25,7 @@ from .models import Candle
 from .provider_base import (
     ProviderHttp,
     SymbolMetadata,
-    candle_delta,
+    candle_close_time,
     closed_ltf_fallback_price,
     get_json_once,
     ms_to_utc,
@@ -161,8 +161,7 @@ class BitunixSource:
             )
 
         open_time = ms_to_utc(raw_time)
-        delta = candle_delta(canonical_interval, _DEFAULT_DELTA)
-        close_time = open_time + delta
+        close_time = candle_close_time(open_time, canonical_interval, _DEFAULT_DELTA)
 
         return Candle(
             open_time=open_time,

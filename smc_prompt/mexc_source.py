@@ -25,7 +25,7 @@ from .models import Candle
 from .provider_base import (
     ProviderHttp,
     SymbolMetadata,
-    candle_delta,
+    candle_close_time,
     closed_ltf_fallback_price,
     get_json_once,
     ms_to_utc,
@@ -161,14 +161,13 @@ class MexcSource:
         if total == 0:
             return []
 
-        delta = candle_delta(canonical, _DEFAULT_DELTA)
         start_idx = max(0, total - limit)
 
         candles: list[Candle] = []
         for i in range(start_idx, total):
             # Timestamp kline MEXC dinyatakan dalam detik
             open_time = datetime.fromtimestamp(int(times[i]), tz=timezone.utc)
-            close_time = open_time + delta
+            close_time = candle_close_time(open_time, canonical, _DEFAULT_DELTA)
             candles.append(
                 Candle(
                     open_time=open_time,

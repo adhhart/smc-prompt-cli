@@ -872,6 +872,12 @@ class Config:
     #: pipeline is provider-agnostic; only the data source selected in ``cli``
     #: changes. Kept on the config so the banner/warnings can name the source.
     provider: str = PROVIDER_BINANCE
+    #: Jenis pasar yang diminta pengguna (``"spot"`` / ``"cfd"`` /
+    #: ``"futures"``), atau ``None`` bila tidak ditentukan. Dipakai registry
+    #: instrumen (Tahap B) untuk membedakan varian satu simbol yang sama
+    #: (mis. ETHUSDT futures vs spot). ``None`` berarti default registry
+    #: (futures untuk kripto).
+    market_type: str | None = None
     #: False for providers whose candles carry no meaningful volume (OANDA's FX
     #: feeds report zero volume). It suppresses BOTH the fabricated relative
     #: volume and the delisted/zero-volume heuristic, which would otherwise fire
@@ -952,6 +958,7 @@ def build_config(
     price_format: PriceFormat | None = None,
     provider: str = PROVIDER_BINANCE,
     volume_available: bool | None = None,
+    market_type: str | None = None,
 ) -> Config:
     """Validate raw CLI arguments and build an immutable :class:`Config`.
 
@@ -962,6 +969,15 @@ def build_config(
     normalized_symbol = (symbol or "").strip().upper()
     if not normalized_symbol:
         raise ConfigError("SYMBOL is required. Example: smc-prompt BTCUSDT.")
+
+    resolved_market_type: str | None = None
+    if market_type is not None:
+        cleaned = str(market_type).strip().lower()
+        if cleaned not in ("spot", "cfd", "futures"):
+            raise ConfigError(
+                "--market-type must be one of: spot, cfd, futures."
+            )
+        resolved_market_type = cleaned
 
     resolved_preset: str | None = None
     if preset is not None:
@@ -1068,4 +1084,5 @@ def build_config(
         price_format=price_format or PriceFormat(),
         provider=provider,
         volume_available=resolved_volume_available,
+        market_type=resolved_market_type,
     )

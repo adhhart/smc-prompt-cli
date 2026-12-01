@@ -566,3 +566,14 @@ def test_detect_equal_levels_ignores_broken_swings_and_wrong_side_pools() -> Non
     assert highs_ws == ()
     assert lows_ws == ()
 
+
+
+def test_detect_swings_excludes_ambiguous_outside_bar():
+    from smc_prompt.structure_analyzer import detect_swings
+
+    # Center candle is simultaneously the strict highest high and lowest low
+    # in its 5-bar window; OHLC cannot reveal the intrabar order of extremes.
+    highs = ["10", "11", "20", "12", "10"]
+    lows = ["5", "4", "0", "3", "5"]
+    candles = [make_candle(i, highs[i], lows[i]) for i in range(5)]
+    assert detect_swings(candles, n=5, atr_value=None) == []

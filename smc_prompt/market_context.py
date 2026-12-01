@@ -16,6 +16,7 @@ from typing import Any
 import requests
 
 from . import config as cfg
+from . import instruments as registry
 from .bitunix_source import BitunixSource
 from .data_fetcher import DataFetcher
 from .gate_source import GateSource
@@ -337,6 +338,20 @@ def fetch_btc_benchmark_context(
     ):
         return ""
 
+    # Registry instrumen (Tahap B): benchmark BTC mengikuti quote/market
+    # instrumen yang dianalisis — BTCUSDT hanya untuk altcoin USDT-M.
+    # Instrumen yang dikenal registry tetapi tanpa benchmark (mis. spot)
+    # tidak mendapat baris benchmark. Simbol tak dikenal memakai perilaku
+    # lama (BTCUSDT).
+    benchmark_symbol = "BTCUSDT"
+    instrument = registry.resolve_instrument(
+        config.symbol, market_type=config.market_type
+    )
+    if instrument is not None:
+        benchmark_symbol = registry.benchmark_for(instrument) or ""
+        if not benchmark_symbol:
+            return ""
+
     try:
         if active_fetcher is not None and hasattr(
             active_fetcher, "fetch_btc_benchmark_info"
@@ -381,7 +396,7 @@ def fetch_btc_benchmark_context(
 
         btc_config = replace(
             config,
-            symbol="BTCUSDT",
+            symbol=benchmark_symbol,
             price_format=cfg.PriceFormat(tick_decimals=2),
             retry_max=1,
         )

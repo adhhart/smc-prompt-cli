@@ -43,7 +43,7 @@ from .models import Candle
 from .provider_base import (
     ProviderHttp,
     SymbolMetadata,
-    candle_delta,
+    candle_close_time,
     closed_ltf_fallback_price,
     iso_to_utc,
     parse_decimal,
@@ -164,8 +164,7 @@ class TwelveDataSource:
                 f"'{raw_stamp}' ({exc}). No prompt generated."
             ) from exc
 
-        delta = candle_delta(canonical_interval, _DEFAULT_DELTA)
-        close_time = open_time + delta
+        close_time = candle_close_time(open_time, canonical_interval, _DEFAULT_DELTA)
 
         return Candle(
             open_time=open_time,

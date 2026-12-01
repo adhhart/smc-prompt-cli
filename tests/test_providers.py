@@ -8,7 +8,7 @@ its output byte-identical.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -20,6 +20,8 @@ from smc_prompt.errors import ConfigError, NetworkError
 from smc_prompt.oanda_source import OandaSource
 from smc_prompt.provider_base import (
     aggregate_candles,
+    candle_close_time,
+    candle_delta,
     iso_to_utc,
     price_sanity_warning,
     price_within_band,
@@ -999,3 +1001,22 @@ def test_twelvedata_fetch_current_price_errors(xau_config: cfg.Config) -> None:
     )
     assert source3.fetch_current_price(reference_candle=ref, tolerance=Decimal("1")) == Decimal("2405.50")
     assert "outside the last closed candle range" in source3.price_notes[0]
+
+
+@pytest.mark.parametrize(
+    ("interval", "seconds"),
+    [
+        ("1m", 60), ("3m", 180), ("5m", 300), ("15m", 900),
+        ("30m", 1800), ("1h", 3600), ("2h", 7200), ("4h", 14400),
+        ("6h", 21600), ("8h", 28800), ("12h", 43200),
+        ("1d", 86400), ("3d", 259200), ("7d", 604800),
+        ("1w", 604800), ("30d", 2592000),
+    ],
+)
+def test_candle_delta_covers_supported_non_calendar_intervals(interval, seconds):
+    assert candle_delta(interval, timedelta(hours=1)).total_seconds() == seconds
+
+
+def test_candle_close_time_uses_calendar_month_boundary():
+    start = datetime(2026, 1, 31, 17, 0, tzinfo=timezone.utc)
+    assert candle_close_time(start, "1M", timedelta(hours=1)) == datetime(2026, 2, 28, 17, 0, tzinfo=timezone.utc)

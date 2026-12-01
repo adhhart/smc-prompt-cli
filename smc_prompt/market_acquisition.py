@@ -21,6 +21,7 @@ from decimal import Decimal
 from typing import Any, Callable, Literal, Protocol
 
 from . import config as cfg
+from . import instruments as registry
 from .bitunix_source import BitunixSource
 from .csv_source import LocalCsvSource
 from .data_fetcher import DataFetcher
@@ -308,6 +309,43 @@ def acquire_market_snapshot(
         start_idx = cfg.CRYPTO_FAILOVER_CHAIN.index(config.provider)
         candidates = list(cfg.CRYPTO_FAILOVER_CHAIN[start_idx:])
 
+    # 1b. Registry instrumen (Tahap B): bila simbol dikenal registry, hanya
+    # provider yang melayani instrumen itu yang boleh dicoba. Simbol yang
+    # tidak dikenal registry lewat tanpa pemeriksaan (jalur lama). Mode
+    # offline (CSV) tidak terikat provider, jadi tidak diperiksa.
+    instrument = None
+    if not offline_mode:
+        instrument = registry.resolve_instrument(
+            config.symbol, market_type=config.market_type
+        )
+        if instrument is not None:
+            serving = [
+                candidate
+                for candidate in candidates
+                if candidate in registry.providers_for(instrument)
+            ]
+            if not serving:
+                providers = registry.providers_for(instrument)
+                if providers:
+                    raise ConfigError(
+                        f"Instrumen '{instrument.canonical}' "
+                        f"({instrument.asset_class.value} "
+                        f"{instrument.market_type.value}, "
+                        f"{instrument.contract_type}) tidak dilayani oleh "
+                        f"provider '{cfg.provider_label(config.provider)}'. "
+                        f"Provider yang melayani: "
+                        + ", ".join(cfg.provider_label(p) for p in providers)
+                        + "."
+                    )
+                raise ConfigError(
+                    f"Instrumen '{instrument.canonical}' "
+                    f"({instrument.asset_class.value} "
+                    f"{instrument.market_type.value}, "
+                    f"{instrument.contract_type}) dikenal registry tetapi "
+                    f"belum ada adaptor yang melayaninya. "
+                    f"{instrument.notes}"
+                )
+
     last_network_exc: NetworkError | None = None
     selected_fetcher: Any = None
     resolved_config: cfg.Config | None = None
@@ -356,6 +394,29 @@ def acquire_market_snapshot(
             raise ConfigError(
                 f"Provider '{cfg.provider_label(candidate_provider)}' does not support the "
                 f"interval '{unsupported_interval}'."
+            )
+
+        # Registry instrumen (Tahap B): lewati kandidat yang tidak melayani
+        # instrumen ini (defensif; pemeriksaan utama sudah dilakukan
+        # sebelum loop). Pesan menyebut instrumen + jenis pasarnya.
+        if instrument is not None and candidate_provider not in registry.providers_for(
+            instrument
+        ):
+            if is_fallback and candidate_idx + 1 < len(candidates):
+                next_p = candidates[candidate_idx + 1]
+                skip_msg = (
+                    f"{cfg.provider_label(candidate_provider)} tidak melayani "
+                    f"'{instrument.canonical}' "
+                    f"({instrument.market_type.value}). Melewati dan beralih "
+                    f"ke {cfg.provider_label(next_p)}..."
+                )
+                warnings.append(skip_msg)
+                _emit_realtime_warn(skip_msg)
+                continue
+            raise ConfigError(
+                f"Provider '{cfg.provider_label(candidate_provider)}' tidak "
+                f"melayani '{instrument.canonical}' "
+                f"({instrument.market_type.value})."
             )
 
         fetcher = factory(
@@ -467,6 +528,15 @@ def acquire_market_snapshot(
         if last_network_exc is not None:
             raise last_network_exc
         raise NetworkError("Semua exchange dalam rantai failover tidak dapat dihubungi.")
+
+    # Registry instrumen (Tahap B): semantik volume mengikuti registry.
+    # Hanya pernah MENONAKTIFKAN fakta volume (tick/none) — tidak pernah
+    # mengaktifkannya kembali — sehingga perilaku lama tidak berubah untuk
+    # instrumen yang volumenya memang sebanding.
+    if instrument is not None and not registry.is_volume_comparable(
+        instrument, resolved_config.provider
+    ):
+        resolved_config = replace(resolved_config, volume_available=False)
 
     generated_at = resolved_server_time or datetime.now(timezone.utc)
 
